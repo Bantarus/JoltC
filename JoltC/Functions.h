@@ -1684,6 +1684,31 @@ JPC_API void JPC_PhysicsSystem_RemoveConstraint(JPC_PhysicsSystem* self, JPC_Con
 JPC_API void JPC_PhysicsSystem_SetGravity(JPC_PhysicsSystem* self, JPC_Vec3 inGravity);
 JPC_API JPC_Vec3 JPC_PhysicsSystem_GetGravity(const JPC_PhysicsSystem* self);
 
+// --- StateRecorder (whole-world Jolt state save/restore for bit-exact predicted-physics
+// rollback). StateRecorderImpl is the in-memory (stringstream-backed) recorder.
+// PhysicsSystem SaveState/RestoreState use Jolt's EStateRecorderState::All + null filter
+// defaults, so the WHOLE system state (Global|Bodies|Contacts|Constraints) round-trips --
+// the state Jolt's own IsEqual determinism check validates. ---
+typedef struct JPC_StateRecorderImpl JPC_StateRecorderImpl;
+
+JPC_API JPC_StateRecorderImpl* JPC_StateRecorderImpl_new(void);
+JPC_API void JPC_StateRecorderImpl_delete(JPC_StateRecorderImpl* object);
+JPC_API void JPC_StateRecorderImpl_Rewind(JPC_StateRecorderImpl* self);
+JPC_API void JPC_StateRecorderImpl_Clear(JPC_StateRecorderImpl* self);
+// GetDataSize is the byte length (stringstream put position). CopyData memcpy's up to
+// inMaxBytes of the BINARY blob into outData -- it may contain NUL, so never read it as a
+// C string (c_str would truncate). WriteBytes feeds a saved blob back in; Rewind then
+// resets the read cursor before RestoreState.
+JPC_API size_t JPC_StateRecorderImpl_GetDataSize(JPC_StateRecorderImpl* self);
+JPC_API void JPC_StateRecorderImpl_CopyData(JPC_StateRecorderImpl* self, void* outData, size_t inMaxBytes);
+JPC_API void JPC_StateRecorderImpl_WriteBytes(JPC_StateRecorderImpl* self, const void* inData, size_t inNumBytes);
+JPC_API bool JPC_StateRecorderImpl_IsEqual(JPC_StateRecorderImpl* self, JPC_StateRecorderImpl* inReference);
+
+// Whole-world save/restore (EStateRecorderState::All, filter == nullptr via the defaults).
+// SaveState is const; RestoreState mutates the system and returns false on a mismatch.
+JPC_API void JPC_PhysicsSystem_SaveState(const JPC_PhysicsSystem* self, JPC_StateRecorderImpl* inStream);
+JPC_API bool JPC_PhysicsSystem_RestoreState(JPC_PhysicsSystem* self, JPC_StateRecorderImpl* inStream);
+
 JPC_API JPC_BodyInterface* JPC_PhysicsSystem_GetBodyInterface(JPC_PhysicsSystem* self);
 JPC_API const JPC_BodyLockInterface* JPC_PhysicsSystem_GetBodyLockInterface(JPC_PhysicsSystem* self);
 

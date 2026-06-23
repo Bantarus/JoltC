@@ -6,6 +6,7 @@
 #include <Jolt/Core/JobSystemThreadPool.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyActivationListener.h>
+#include <Jolt/Physics/StateRecorderImpl.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLockMulti.h>
 #include <Jolt/Physics/Collision/CastResult.h>
@@ -3058,6 +3059,54 @@ JPC_API void JPC_PhysicsSystem_SetGravity(JPC_PhysicsSystem* self, JPC_Vec3 inGr
 
 JPC_API JPC_Vec3 JPC_PhysicsSystem_GetGravity(const JPC_PhysicsSystem* self) {
 	return to_jpc(to_jph(self)->GetGravity());
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// StateRecorder (whole-world Jolt state save/restore for bit-exact predicted-physics
+// rollback, v0.39 B1)
+
+OPAQUE_WRAPPER(JPC_StateRecorderImpl, JPH::StateRecorderImpl)
+DESTRUCTOR(JPC_StateRecorderImpl)
+
+JPC_API JPC_StateRecorderImpl* JPC_StateRecorderImpl_new(void) {
+	return to_jpc(new JPH::StateRecorderImpl());
+}
+
+JPC_API void JPC_StateRecorderImpl_Rewind(JPC_StateRecorderImpl* self) {
+	to_jph(self)->Rewind();
+}
+
+JPC_API void JPC_StateRecorderImpl_Clear(JPC_StateRecorderImpl* self) {
+	to_jph(self)->Clear();
+}
+
+JPC_API size_t JPC_StateRecorderImpl_GetDataSize(JPC_StateRecorderImpl* self) {
+	return to_jph(self)->GetDataSize();
+}
+
+JPC_API void JPC_StateRecorderImpl_CopyData(JPC_StateRecorderImpl* self, void* outData, size_t inMaxBytes) {
+	// GetData() materializes the stringstream as a std::string (binary -- may contain NUL).
+	// Copy up to inMaxBytes; the caller sizes outData from GetDataSize().
+	std::string data = to_jph(self)->GetData();
+	size_t n = data.size() < inMaxBytes ? data.size() : inMaxBytes;
+	memcpy(outData, data.data(), n);
+}
+
+JPC_API void JPC_StateRecorderImpl_WriteBytes(JPC_StateRecorderImpl* self, const void* inData, size_t inNumBytes) {
+	to_jph(self)->WriteBytes(inData, inNumBytes);
+}
+
+JPC_API bool JPC_StateRecorderImpl_IsEqual(JPC_StateRecorderImpl* self, JPC_StateRecorderImpl* inReference) {
+	return to_jph(self)->IsEqual(*to_jph(inReference));
+}
+
+JPC_API void JPC_PhysicsSystem_SaveState(const JPC_PhysicsSystem* self, JPC_StateRecorderImpl* inStream) {
+	// EStateRecorderState::All + null filter via the defaults -> the WHOLE system state.
+	to_jph(self)->SaveState(*to_jph(inStream));
+}
+
+JPC_API bool JPC_PhysicsSystem_RestoreState(JPC_PhysicsSystem* self, JPC_StateRecorderImpl* inStream) {
+	return to_jph(self)->RestoreState(*to_jph(inStream));
 }
 
 JPC_API JPC_BodyInterface* JPC_PhysicsSystem_GetBodyInterface(JPC_PhysicsSystem* self) {
